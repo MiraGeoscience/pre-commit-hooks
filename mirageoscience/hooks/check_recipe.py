@@ -262,7 +262,11 @@ def _pytorch_errors(requirements: dict) -> list[str]:
 def validate_recipe(pixi: dict, recipe: dict, options: RecipeOptions) -> list[str]:
     """Validate recipe constraints, transitivity, and optional PyTorch policy."""
     errors = []
+    if not isinstance(recipe, dict):
+        raise ValueError("recipe.yaml must contain a mapping")
     requirements = recipe.get("requirements", {})
+    if not isinstance(requirements, dict):
+        raise ValueError("recipe.yaml 'requirements' must be a mapping")
     run_requirement_entries = requirements.get("run", [])
     run_constraint_requirement_entries = requirements.get("run_constraints", [])
     has_conditional_constraints = any(
