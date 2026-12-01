@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +30,8 @@ import yaml
 from packaging.specifiers import SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import Version
+
+from mirageoscience.hooks._cli_utils import manifest_error, report_validation_result
 
 
 @dataclass(frozen=True)
@@ -310,7 +311,8 @@ def main() -> int:
     parser.add_argument("--ignore-constraints", action="store_true")
     args = parser.parse_args()
 
-    try:
+    errors: list[str] | None = None
+    with manifest_error("recipe"):
         with args.pixi_file.open("rb") as file:
             pixi = tomlkit.load(file).unwrap()
         with args.recipe_file.open(encoding="utf-8") as file:
@@ -324,20 +326,9 @@ def main() -> int:
                 ignore_constraints=args.ignore_constraints,
             ),
         )
-    except (
-        ValueError,
-        KeyError,
-        TypeError,
-        tomlkit.exceptions.ParseError,
-        yaml.YAMLError,
-    ) as error:
-        print(f"Invalid recipe configuration: {error}", file=sys.stderr)
-        return 1
-    if errors:
-        print("\n".join(errors), file=sys.stderr)
-        return 1
-    print("Recipe constraints match Pixi constraints and remain transitive.")
-    return 0
+    return report_validation_result(
+        errors, "Recipe constraints match Pixi constraints and remain transitive."
+    )
 
 
 if __name__ == "__main__":

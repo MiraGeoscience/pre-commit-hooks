@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import sys
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -19,6 +18,8 @@ from urllib.parse import unquote, urlsplit
 import tomlkit
 import yaml
 from packaging.utils import canonicalize_name
+
+from mirageoscience.hooks._cli_utils import manifest_error, report_validation_result
 
 
 DEFAULT_GIT_URL_PREFIXES = ("git+https://github.com/MiraGeoscience/",)
@@ -428,7 +429,8 @@ def main() -> int:
     parser.add_argument("--artifact-source-root", action="append", default=[])
     args = parser.parse_args()
 
-    try:
+    errors: list[str] | None = None
+    with manifest_error("Pixi lock"):
         with args.pixi_file.open("rb") as file:
             pixi = tomlkit.load(file).unwrap()
         with args.lock_file.open(encoding="utf-8") as file:
@@ -450,20 +452,9 @@ def main() -> int:
                 ),
             ),
         )
-    except (
-        ValueError,
-        KeyError,
-        TypeError,
-        tomlkit.exceptions.ParseError,
-        yaml.YAMLError,
-    ) as error:
-        print(f"Invalid Pixi lock configuration: {error}", file=sys.stderr)
-        return 1
-    if errors:
-        print("\n".join(errors), file=sys.stderr)
-        return 1
-    print("Pixi lock package sources match the configured features.")
-    return 0
+    return report_validation_result(
+        errors, "Pixi lock package sources match the configured features."
+    )
 
 
 if __name__ == "__main__":
