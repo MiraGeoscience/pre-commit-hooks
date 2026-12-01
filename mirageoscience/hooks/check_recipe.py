@@ -9,8 +9,8 @@
 
 """Validate conda recipe constraints against the Pixi workspace.
 
-**Known limitation:** unconditional dependency traversal can reject valid recipes with
-conditional runtime dependencies. The check aims at covering simple use cases for now.
+**Known limitation:** both branches of conditional runtime dependencies are checked,
+which can reject recipes whose constraints apply to a different platform.
 
 Conditional ``run_constraints`` entries are not supported by the Conda recipe
 comparison because they are flattened to a single effective constraint rather than
@@ -80,9 +80,9 @@ def _requirement_strings(values: object):
     if isinstance(values, dict):
         if "if" in values or "then" in values or "else" in values:
             raise ValueError(
-                "Conditional recipe requirements are not supported by "
-                "check-conda-recipe; pass --ignore-constraints to skip this check "
-                "for conditional constraints, or use unconditional constraints."
+                "Conditional run_constraints are not supported by check-recipe; "
+                "pass --ignore-constraints to skip this check for conditional "
+                "constraints, or use unconditional constraints."
             )
         raise ValueError(f"Invalid recipe requirement entry: {values!r}")
     raise ValueError(f"Invalid recipe requirement entry: {values!r}")
@@ -224,7 +224,7 @@ def _recipe_transitivity_errors(
     }
     dependencies = {
         _requirement_package(value)
-        for value in _requirement_strings(run_requirement_entries)
+        for value in _flatten_requirement_strings(run_requirement_entries)
     }
     dependencies = {aliases.get(package, package) for package in dependencies}
     direct_dependencies = security_packages & dependencies
@@ -271,7 +271,7 @@ def validate_recipe(pixi: dict, recipe: dict, options: RecipeOptions) -> list[st
     )
     if has_conditional_constraints and not options.ignore_constraints:
         errors.append(
-            "Conditional run_constraints are not supported by check-conda-recipe; "
+            "Conditional run_constraints are not supported by check-recipe; "
             "use unconditional constraints or exclude this validation. Pass "
             "--ignore-constraints to skip this check for conditional constraints."
         )
@@ -306,19 +306,29 @@ def main() -> int:
     parser.add_argument("--ignore-constraints", action="store_true")
     args = parser.parse_args()
 
-    with args.pixi_file.open("rb") as file:
-        pixi = tomlkit.load(file).unwrap()
-    with args.recipe_file.open(encoding="utf-8") as file:
-        recipe = yaml.safe_load(file)
-    errors = validate_recipe(
-        pixi,
-        recipe,
-        RecipeOptions(
-            package_aliases=tuple(args.package_alias),
-            check_pytorch=args.check_pytorch,
-            ignore_constraints=args.ignore_constraints,
-        ),
-    )
+    try:
+        with args.pixi_file.open("rb") as file:
+            pixi = tomlkit.load(file).unwrap()
+        with args.recipe_file.open(encoding="utf-8") as file:
+            recipe = yaml.safe_load(file)
+        errors = validate_recipe(
+            pixi,
+            recipe,
+            RecipeOptions(
+                package_aliases=tuple(args.package_alias),
+                check_pytorch=args.check_pytorch,
+                ignore_constraints=args.ignore_constraints,
+            ),
+        )
+    except (
+        ValueError,
+        KeyError,
+        TypeError,
+        tomlkit.exceptions.ParseError,
+        yaml.YAMLError,
+    ) as error:
+        print(f"Invalid recipe configuration: {error}", file=sys.stderr)
+        return 1
     if errors:
         print("\n".join(errors), file=sys.stderr)
         return 1

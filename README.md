@@ -77,8 +77,8 @@ Recipe security floors and their Pixi source are inferred from `recipe.yaml` and
 
 Only enable the optional PyTorch check with `--check-pytorch` when required.
 
-**Known limitation:** unconditional dependency traversal can reject valid recipes with
-conditional runtime dependencies. The check aims at covering simple use-cases for now.
+**Known limitation:** both branches of conditional runtime dependencies are checked,
+which can reject recipes whose constraints apply to a different platform.
 
 ### `prepare-commit-msg`
 Adds the JIRA ID found in the branch name in case it is missing from the commit message.

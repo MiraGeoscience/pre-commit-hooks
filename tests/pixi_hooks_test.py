@@ -106,6 +106,37 @@ def test_recipe_main_parses_toml_11_inline_tables(tmp_path, monkeypatch, capsys)
     assert "Recipe constraints match" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize(
+    "case",
+    [
+        ("invalid = [", "requirements: {}", []),
+        ("", "requirements: [", []),
+        ("", "requirements: {}", ["--package-alias", "invalid"]),
+    ],
+)
+def test_recipe_main_reports_invalid_configuration(tmp_path, monkeypatch, capsys, case):
+    pixi_content, recipe_content, extra_args = case
+    pixi_file = tmp_path / "pixi.toml"
+    recipe_file = tmp_path / "recipe.yaml"
+    pixi_file.write_text(pixi_content, encoding="utf-8")
+    recipe_file.write_text(recipe_content, encoding="utf-8")
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "check-recipe",
+            "--pixi-file",
+            str(pixi_file),
+            "--recipe-file",
+            str(recipe_file),
+            *extra_args,
+        ],
+    )
+
+    assert check_recipe_main() == 1
+    assert "Invalid recipe configuration:" in capsys.readouterr().err
+
+
 def test_pixi_lock_main_parses_toml_11_inline_tables(tmp_path, monkeypatch, capsys):
     pixi_file = tmp_path / "pixi.toml"
     lock_file = tmp_path / "pixi.lock"
@@ -560,6 +591,37 @@ def test_recipe_parses_conda_constraints_without_spaces(
     assert not validate_recipe(pixi, recipe, RecipeOptions())
 
 
+@pytest.mark.parametrize("branch", ["then", "else"])
+def test_recipe_checks_conditional_run_requirements_for_transitivity(branch):
+    recipe = {
+        "requirements": {
+            "run": [{"if": "win", branch: ["python", "urllib3 >=2.5"]}],
+            "run_constraints": ["urllib3 >=2.5"],
+        }
+    }
+
+    errors = validate_recipe(
+        {"constraints": {"urllib3": ">=2.5"}}, recipe, RecipeOptions()
+    )
+
+    assert len(errors) == 1
+    assert "must remain transitive" in errors[0]
+    assert "urllib3" in errors[0]
+
+
+def test_recipe_accepts_unconstrained_conditional_run_requirements():
+    recipe = {
+        "requirements": {
+            "run": ["numpy", {"if": "win", "then": "pywin32", "else": "posix"}],
+            "run_constraints": ["urllib3 >=2.5"],
+        }
+    }
+
+    assert not validate_recipe(
+        {"constraints": {"urllib3": ">=2.5"}}, recipe, RecipeOptions()
+    )
+
+
 def test_recipe_rejects_conditional_run_constraints():
     pixi = {"constraints": {"filelock": ">=4.2.1"}}
     recipe = {
@@ -571,7 +633,8 @@ def test_recipe_rejects_conditional_run_constraints():
 
     errors = validate_recipe(pixi, recipe, RecipeOptions())
     assert any(
-        "Conditional run_constraints are not supported" in error for error in errors
+        "Conditional run_constraints are not supported by check-recipe" in error
+        for error in errors
     )
     assert any("--ignore-constraints" in error for error in errors)
 
