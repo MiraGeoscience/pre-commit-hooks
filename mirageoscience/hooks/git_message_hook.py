@@ -333,6 +333,8 @@ def prepare_commit_msg(
     Autosquash target subjects are never modified.
     """
 
+    source = source or os.environ.get("PRE_COMMIT_COMMIT_MSG_SOURCE")
+
     branch_jira_id = ""
     branch_name = get_branch_name()
     if branch_name:

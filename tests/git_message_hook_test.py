@@ -408,6 +408,21 @@ class TestPrepareCommitMsg:
         assert not is_valid
         assert error_message.startswith("Different JIRA ID in commit message")
 
+    def test_source_environment_variable_is_used(
+        self, tmp_path: Path, monkeypatch, mock_get_branch_name
+    ):
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.delenv("GIT_DIR", raising=False)
+        monkeypatch.setenv("PRE_COMMIT_COMMIT_MSG_SOURCE", "commit")
+        mock_get_branch_name("GA-5678")
+        message_file = tmp_path / "COMMIT_EDITMSG"
+        original_message = "An original commit message\n"
+        message_file.write_text(original_message, encoding="utf-8")
+
+        prepare_commit_msg(str(message_file))
+
+        assert message_file.read_text(encoding="utf-8") == original_message
+
     @pytest.mark.parametrize(
         "operation", ["rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD", None]
     )
