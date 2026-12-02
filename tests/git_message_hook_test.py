@@ -208,6 +208,29 @@ class TestGetBranchName:
         monkeypatch.chdir(tmp_path)
         assert get_branch_name() == "GA-1234"
 
+    @pytest.mark.parametrize("worktree", [False, True])
+    def test_nested_directory_on_branch(
+        self, tmp_path: Path, monkeypatch, worktree: bool
+    ):
+        """Finds the enclosing repository from a subdirectory."""
+        repo_root = tmp_path / "repo"
+        repo_root.mkdir()
+        if worktree:
+            git_dir = tmp_path / "main_repo" / ".git" / "worktrees" / "repo"
+            git_dir.mkdir(parents=True)
+            (repo_root / ".git").write_text(f"gitdir: {git_dir}\n", encoding="utf-8")
+        else:
+            git_dir = repo_root / ".git"
+            git_dir.mkdir()
+        (git_dir / "HEAD").write_text("ref: refs/heads/GA-5678\n", encoding="utf-8")
+
+        nested_directory = repo_root / "src"
+        nested_directory.mkdir()
+        monkeypatch.chdir(nested_directory)
+        monkeypatch.delenv("GIT_DIR", raising=False)
+
+        assert get_branch_name() == "GA-5678"
+
     def test_normal_repo_detached_head(self, tmp_path: Path, monkeypatch):
         """Returns None for a detached HEAD with no active rebase."""
         git_dir = tmp_path / ".git"

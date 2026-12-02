@@ -79,18 +79,19 @@ def _get_git_dir() -> pathlib.Path | None:
     if git_dir:
         return pathlib.Path(git_dir).resolve()
 
-    git_path = pathlib.Path(".git")
-    if not git_path.exists():
-        return None
-    if git_path.is_dir():
-        return git_path.resolve()
-    # worktree: .git is a file
-    content = git_path.read_text(encoding="utf-8").strip()
-    if content.startswith("gitdir:"):
-        git_dir_path = pathlib.Path(content[len("gitdir:") :].strip())
-        if not git_dir_path.is_absolute():
-            git_dir_path = git_path.parent / git_dir_path
-        return git_dir_path.resolve()
+    for directory in (pathlib.Path.cwd(), *pathlib.Path.cwd().parents):
+        git_path = directory / ".git"
+        if not git_path.exists():
+            continue
+        if git_path.is_dir():
+            return git_path.resolve()
+        # worktree: .git is a file
+        content = git_path.read_text(encoding="utf-8").strip()
+        if content.startswith("gitdir:"):
+            git_dir_path = pathlib.Path(content[len("gitdir:") :].strip())
+            if not git_dir_path.is_absolute():
+                git_dir_path = git_path.parent / git_dir_path
+            return git_dir_path.resolve()
     return None
 
 
