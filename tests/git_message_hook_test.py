@@ -617,6 +617,14 @@ class TestIssueTrailers:
         "message, valid",
         [
             ("A sufficiently long subject\n\nIssue: GA-5678\n", True),
+            ("\nA sufficiently long subject\n\nIssue: GA-5678\n", True),
+            (
+                "# Template instructions\n\n"
+                "A sufficiently long subject\n\nIssue: GA-5678\n",
+                True,
+            ),
+            ("Issue: GA-5678\n", False),
+            ("# Template instructions\n\nIssue: GA-5678\n", False),
             ("A sufficiently long subject\n\nissue: GA-5678\n", True),
             ("A sufficiently long subject\n\nIssue: GA-5678\nIssue: GI-1234\n", True),
             ("A sufficiently long subject\n\nIssue:\n GA-5678\n", True),

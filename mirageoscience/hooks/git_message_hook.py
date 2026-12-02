@@ -167,6 +167,19 @@ def _get_trailer_block(lines: list[str]) -> tuple[int, int]:
     return (start, end) if has_trailer else (end, end)
 
 
+def _get_commit_subject(message: str, *, issue_trailer: bool) -> tuple[str, str]:
+    """Return the first nonblank, non-comment subject and its autosquash prefix."""
+    lines = message.splitlines(keepends=True)
+    if issue_trailer:
+        lines = lines[: _get_trailer_block(lines)[0]]
+    for line in lines:
+        if not line.startswith("#") and line.strip():
+            subject = line.strip()
+            prefix_bang = get_message_prefix_bang(subject)
+            return subject[len(prefix_bang) :].strip(), prefix_bang
+    return "", ""
+
+
 def _get_issue_trailers(message: str) -> list[str]:
     """Read Issue values from the final block of colon-separated trailers."""
     lines = message.splitlines(keepends=True)
@@ -221,17 +234,9 @@ def check_commit_message(
     if branch_name:
         branch_jira_id = get_jira_id(branch_name)
 
-    first_line = None
     with open(filepath, encoding="utf-8") as message_file:
         message = message_file.read()
-    for line in message.splitlines():
-        # In trailer mode, a blank subject must not make its footer count as the summary.
-        if not line.startswith("#") and (issue_trailer or len(line.strip()) > 0):
-            first_line = line.strip()
-            prefix_bang = get_message_prefix_bang(first_line)
-            first_line = first_line[len(prefix_bang) :].strip()
-            break
-    assert first_line is not None
+    first_line, prefix_bang = _get_commit_subject(message, issue_trailer=issue_trailer)
 
     if issue_trailer:
         message_jira_ids = _get_issue_trailers(message)
