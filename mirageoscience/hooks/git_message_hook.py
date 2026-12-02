@@ -344,9 +344,12 @@ def prepare_commit_msg(
     if not branch_jira_id:
         return
 
-    if source not in [None, "message", "template"] and not (
-        source in ["commit", "merge"] and _is_replay_in_progress()
-    ):
+    # Ignore unknown sources
+    if source not in [None, "message", "template", "commit", "merge"]:
+        return
+
+    # Ignore replayed messages outside a replay
+    if source in ["commit", "merge"] and not _is_replay_in_progress():
         return
 
     if issue_trailer:
