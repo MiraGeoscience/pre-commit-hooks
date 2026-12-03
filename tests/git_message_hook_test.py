@@ -324,9 +324,10 @@ class TestPrepareCommitMsg:
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("GIT_DIR", str(git_dir))
 
+    @pytest.mark.parametrize("source", ["commit", "squash"])
     @pytest.mark.parametrize("issue_trailer", [False, True])
     def test_rebase_commit_without_jira_gets_branch_jira(
-        self, tmp_path: Path, monkeypatch, issue_trailer: bool
+        self, tmp_path: Path, monkeypatch, source: str, issue_trailer: bool
     ):
         self._set_up_rebase_git_dir(tmp_path, monkeypatch)
         message_file = tmp_path / "COMMIT_EDITMSG"
@@ -335,7 +336,7 @@ class TestPrepareCommitMsg:
         args = ["git_message_hook", "--prepare"]
         if issue_trailer:
             args.append("--issue-trailer")
-        args.extend([str(message_file), "commit", "HEAD"])
+        args.extend([str(message_file), source, "HEAD"])
         monkeypatch.setattr(sys, "argv", args)
         git_message_hook_main()
 
@@ -409,7 +410,7 @@ class TestPrepareCommitMsg:
             "",
         )
 
-    @pytest.mark.parametrize("source", ["merge", "commit"])
+    @pytest.mark.parametrize("source", ["merge", "commit", "squash"])
     def test_non_replay_message_is_unchanged(
         self, tmp_path: Path, monkeypatch, mock_get_branch_name, source: str
     ):

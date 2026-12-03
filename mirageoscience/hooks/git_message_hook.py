@@ -350,11 +350,11 @@ def prepare_commit_msg(
         return
 
     # Ignore unknown sources
-    if source not in [None, "message", "template", "commit", "merge"]:
+    if source not in [None, "message", "template", "commit", "merge", "squash"]:
         return
 
     # Ignore replayed messages outside a replay
-    if source in ["commit", "merge"] and not _is_replay_in_progress():
+    if source in ["commit", "merge", "squash"] and not _is_replay_in_progress():
         return
 
     if issue_trailer:
