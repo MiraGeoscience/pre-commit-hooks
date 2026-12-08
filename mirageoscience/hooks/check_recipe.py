@@ -50,21 +50,33 @@ def _parse_constraint(value: str) -> tuple[str, str]:
     return canonicalize_name(name), match.group(2)
 
 
-def _as_specifier_set(value: str) -> SpecifierSet:
-    """Convert Conda-style version syntax to a packaging specifier set."""
+def _is_conda_virtual_package(value: str) -> bool:
+    """Return whether a Conda requirement names a host virtual package."""
+    match = re.match(r"^\s*([^\s<>=!~]+)", value)
+    return bool(match and match.group(1).rsplit("::", 1)[-1].startswith("__"))
+
+
+def _as_specifier_sets(value: str) -> tuple[SpecifierSet, ...]:
+    """Convert Conda-style version syntax to packaging specifier sets."""
     if value in ("", "*"):
-        return SpecifierSet()
-    specifiers = []
-    for specifier in value.split(","):
-        specifier = specifier.strip()
-        conda_equality = re.fullmatch(r"=(\d[0-9A-Za-z.!+_-]*)", specifier)
-        if conda_equality:
-            version = conda_equality.group(1)
-            specifier = f"=={version if version.endswith('.*') else f'{version}.*'}"
-        if not any(operator in specifier for operator in "<>=!~"):
-            specifier = f"=={specifier}"
-        specifiers.append(specifier)
-    return SpecifierSet(",".join(specifiers))
+        return (SpecifierSet(),)
+    alternatives = value.split("|")
+    if any(not alternative.strip() for alternative in alternatives):
+        raise ValueError(f"Invalid Conda version constraint: {value!r}")
+    specifier_sets = []
+    for alternative in alternatives:
+        specifiers = []
+        for specifier in alternative.split(","):
+            specifier = specifier.strip()
+            conda_equality = re.fullmatch(r"=(\d[0-9A-Za-z.!+_-]*)", specifier)
+            if conda_equality:
+                version = conda_equality.group(1)
+                specifier = f"=={version if version.endswith('.*') else f'{version}.*'}"
+            if not any(operator in specifier for operator in "<>=!~"):
+                specifier = f"=={specifier}"
+            specifiers.append(specifier)
+        specifier_sets.append(SpecifierSet(",".join(specifiers)))
+    return tuple(specifier_sets)
 
 
 def _requirement_strings(values: object):
@@ -161,10 +173,10 @@ def _pixi_version(specifier: object) -> str:
     return str(specifier)
 
 
-def _minimum_version(specifier: str) -> Version | None:
+def _minimum_version(specifier_set: SpecifierSet) -> Version | None:
     """Return the strongest lower bound represented by a specifier."""
     versions = []
-    for item in _as_specifier_set(specifier):
+    for item in specifier_set:
         if item.operator in (">=", ">", "~="):
             versions.append(Version(item.version))
         elif item.operator == "==":
@@ -174,14 +186,24 @@ def _minimum_version(specifier: str) -> Version | None:
 
 def _constraint_matches(recipe_specifier: str, pixi_specifier: str) -> bool:
     """Match exact specifiers or lower bounds with the same effective floor."""
-    recipe_set = _as_specifier_set(recipe_specifier)
-    pixi_set = _as_specifier_set(pixi_specifier)
-    if recipe_set == pixi_set:
+    recipe_sets = _as_specifier_sets(recipe_specifier)
+    pixi_sets = _as_specifier_sets(pixi_specifier)
+    if all(
+        any(recipe_set == pixi_set for pixi_set in pixi_sets)
+        for recipe_set in recipe_sets
+    ) and all(
+        any(pixi_set == recipe_set for recipe_set in recipe_sets)
+        for pixi_set in pixi_sets
+    ):
         return True
+    if len(recipe_sets) != 1 or len(pixi_sets) != 1:
+        return False
+    recipe_set = recipe_sets[0]
+    pixi_set = pixi_sets[0]
     if any(item.operator not in (">=", ">") for item in recipe_set):
         return False
-    recipe_floor = _minimum_version(recipe_specifier)
-    pixi_floor = _minimum_version(pixi_specifier)
+    recipe_floor = _minimum_version(recipe_set)
+    pixi_floor = _minimum_version(pixi_set)
     return (
         recipe_floor is not None
         and recipe_floor == pixi_floor
@@ -228,7 +250,7 @@ def _recipe_transitivity_errors(
         for value in _flatten_requirement_strings(run_requirement_entries)
     }
     dependencies = {aliases.get(package, package) for package in dependencies}
-    direct_dependencies = security_packages & dependencies
+    direct_dependencies = (security_packages & dependencies) - {"python"}
     if not direct_dependencies:
         return []
     return [
@@ -286,10 +308,11 @@ def validate_recipe(pixi: dict, recipe: dict, options: RecipeOptions) -> list[st
         for value in _flatten_requirement_strings(run_constraint_requirement_entries)
     }
     if not has_conditional_constraints:
-        recipe_constraints = dict(
-            _parse_constraint(value)
-            for value in _requirement_strings(run_constraint_requirement_entries)
-        )
+        recipe_constraints = {}
+        for value in _requirement_strings(run_constraint_requirement_entries):
+            parsed_constraint = _parse_constraint(value)
+            if not _is_conda_virtual_package(value):
+                recipe_constraints[parsed_constraint[0]] = parsed_constraint[1]
         pixi_sources = _pixi_constraint_sources(pixi, set(recipe_constraints))
         errors.extend(_constraint_errors(recipe_constraints, pixi_sources))
     errors.extend(
