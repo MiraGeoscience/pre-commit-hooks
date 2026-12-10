@@ -310,9 +310,9 @@ def validate_recipe(pixi: dict, recipe: dict, options: RecipeOptions) -> list[st
     if not has_conditional_constraints:
         recipe_constraints = {}
         for value in _requirement_strings(run_constraint_requirement_entries):
-            parsed_constraint = _parse_constraint(value)
             if not _is_conda_virtual_package(value):
-                recipe_constraints[parsed_constraint[0]] = parsed_constraint[1]
+                pkg_name, pkg_spec = _parse_constraint(value)
+                recipe_constraints[pkg_name] = pkg_spec
         pixi_sources = _pixi_constraint_sources(pixi, set(recipe_constraints))
         errors.extend(_constraint_errors(recipe_constraints, pixi_sources))
     errors.extend(

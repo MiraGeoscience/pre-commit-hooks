@@ -612,7 +612,12 @@ def test_recipe_ignores_conda_virtual_package_constraints():
     pixi = {"constraints": {"urllib3": ">=2.5"}}
     recipe = {
         "requirements": {
-            "run_constraints": ["__glibc >=2.17", "urllib3 >=2.5"],
+            "run_constraints": [
+                "__glibc >=2.17",
+                "__unix",
+                "__win",
+                "urllib3 >=2.5",
+            ],
         }
     }
 
