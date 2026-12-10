@@ -591,6 +591,39 @@ def test_recipe_parses_conda_constraints_without_spaces(
     assert not validate_recipe(pixi, recipe, RecipeOptions())
 
 
+def test_recipe_parses_conda_union_constraints():
+    recipe_constraint = "python >=3.12.16,<3.13|>=3.13.18,<3.14|>=3.14.10"
+    recipe = {
+        "requirements": {
+            "run": ["python >=3.12"],
+            "run_constraints": [recipe_constraint],
+        }
+    }
+    pixi = {"constraints": {"python": ">=3.14.10|<3.14,>=3.13.18|<3.13,>=3.12.16"}}
+
+    assert not validate_recipe(pixi, recipe, RecipeOptions())
+
+    pixi["constraints"]["python"] = ">=3.12.16,<3.13|>=3.13.19,<3.14|>=3.14.10"
+    errors = validate_recipe(pixi, recipe, RecipeOptions())
+    assert any("not consistent" in error for error in errors)
+
+
+def test_recipe_ignores_conda_virtual_package_constraints():
+    pixi = {"constraints": {"urllib3": ">=2.5"}}
+    recipe = {
+        "requirements": {
+            "run_constraints": [
+                "__glibc >=2.17",
+                "__unix",
+                "__win",
+                "urllib3 >=2.5",
+            ],
+        }
+    }
+
+    assert not validate_recipe(pixi, recipe, RecipeOptions())
+
+
 @pytest.mark.parametrize("branch", ["then", "else"])
 def test_recipe_checks_conditional_run_requirements_for_transitivity(branch):
     recipe = {
